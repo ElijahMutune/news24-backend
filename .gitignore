@@ -1,0 +1,7 @@
+.env\n/target\n/uploads\n/target
+.env
+*.bak
+/target
+.env
+*.bak
+uploads/

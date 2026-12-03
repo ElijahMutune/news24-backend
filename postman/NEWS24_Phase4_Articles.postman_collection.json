@@ -1,0 +1,240 @@
+{
+  "info": {
+    "name": "NEWS24 API - Phase 4 Articles",
+    "description": "Article drafting, image upload, publishing, public article access and Main Admin attribution checks. Set base_url to http://127.0.0.1:8081. Replace credentials/placeholders before running.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8081" },
+    { "key": "admin_token", "value": "" },
+    { "key": "editor_token", "value": "" },
+    { "key": "editor_temporary_password", "value": "REPLACE_WITH_ONE_TIME_PASSWORD" },
+    { "key": "editor_new_password", "value": "ChooseANewPasswordAtLeast12" },
+    { "key": "article_id", "value": "" },
+    { "key": "article_slug", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Authentication setup",
+      "item": [
+        {
+          "name": "Login Main Admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"YOUR_MAIN_ADMIN_USERNAME\",\n  \"password\": \"YOUR_MAIN_ADMIN_PASSWORD\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/auth/login"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Main Admin login succeeds', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "if (data.access_token) pm.collectionVariables.set('admin_token', data.access_token);",
+              "pm.test('Returned user is Main Admin', () => pm.expect(data.user.role).to.eql('main_admin'));"
+            ] }
+          }]
+        },
+        {
+          "name": "Login Editor with temporary password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"YOUR_EDITOR_USERNAME\",\n  \"password\": \"{{editor_temporary_password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/auth/login"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Editor login succeeds', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "if (data.access_token) pm.collectionVariables.set('editor_token', data.access_token);",
+              "pm.test('First login requires password change', () => pm.expect(data.must_change_password).to.eql(true));"
+            ] }
+          }]
+        },
+        {
+          "name": "Change Editor Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{editor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"{{editor_temporary_password}}\",\n  \"new_password\": \"{{editor_new_password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/auth/change-password"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Editor password change succeeds', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "if (data.access_token) pm.collectionVariables.set('editor_token', data.access_token);",
+              "pm.test('Password change requirement is cleared', () => pm.expect(data.must_change_password).to.eql(false));"
+            ] }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Editor - Articles",
+      "item": [
+        {
+          "name": "Create article draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{editor_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"headline\": \"NEWS24 example report on local developments\",\n  \"summary\": \"A short summary introducing the report.\",\n  \"category\": \"Kenya\",\n  \"body\": {\n    \"type\": \"doc\",\n    \"content\": [\n      { \"type\": \"heading\", \"attrs\": { \"level\": 2 }, \"content\": [ { \"type\": \"text\", \"text\": \"What happened\" } ] },\n      { \"type\": \"paragraph\", \"content\": [ { \"type\": \"text\", \"text\": \"Write the complete report here. Replace this sample text with verified reporting.\" } ] }\n    ]\n  },\n  \"is_breaking\": false\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{base_url}}/api/articles/"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Draft is created', () => pm.response.to.have.status(201));",
+              "const data = pm.response.json();",
+              "if (data.id) pm.collectionVariables.set('article_id', data.id);",
+              "if (data.slug) pm.collectionVariables.set('article_slug', data.slug);",
+              "pm.test('New article starts as draft', () => pm.expect(data.status).to.eql('draft'));"
+            ] }
+          }]
+        },
+        {
+          "name": "List my articles",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{editor_token}}" }],
+            "url": "{{base_url}}/api/editor/articles"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Editor can list own articles', () => pm.response.to.have.status(200));"
+            ] }
+          }]
+        },
+        {
+          "name": "Upload featured image (select file in Postman)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{editor_token}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "image", "type": "file", "src": "" }]
+            },
+            "url": "{{base_url}}/api/articles/{{article_id}}/image"
+          },
+          "description": "Choose Body > form-data. Keep the key named image, set its type to File, and select a JPEG, PNG or WebP file no larger than 5 MB. Do not manually add Content-Type; Postman sets the multipart boundary."
+        },
+        {
+          "name": "Publish my article",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{editor_token}}" }],
+            "url": "{{base_url}}/api/articles/{{article_id}}/publish"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Editor can publish own article', () => pm.response.to.have.status(200));",
+              "const data = pm.response.json();",
+              "pm.test('Article status is published', () => pm.expect(data.status).to.eql('published'));",
+              "pm.test('Publisher ID is recorded', () => pm.expect(data.published_by).to.be.a('string'));"
+            ] }
+          }]
+        },
+        {
+          "name": "Editor cannot view Main Admin article list",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{editor_token}}" }],
+            "url": "{{base_url}}/api/admin/articles/"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Editor is forbidden from Admin article list', () => pm.response.to.have.status(403));"
+            ] }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Public News",
+      "item": [
+        {
+          "name": "List published articles",
+          "request": { "method": "GET", "url": "{{base_url}}/api/public/articles" }
+        },
+        {
+          "name": "Search published articles",
+          "request": { "method": "GET", "url": "{{base_url}}/api/public/articles?q=Kenya&limit=20" }
+        },
+        {
+          "name": "Get main story by slug",
+          "request": { "method": "GET", "url": "{{base_url}}/api/public/articles/{{article_slug}}" }
+        },
+        {
+          "name": "List public categories",
+          "request": { "method": "GET", "url": "{{base_url}}/api/public/categories" }
+        }
+      ]
+    },
+    {
+      "name": "Main Admin - Editorial oversight",
+      "item": [
+        {
+          "name": "List all articles with author and publisher attribution",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/api/admin/articles/"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Main Admin can view all articles', () => pm.response.to.have.status(200));",
+              "const items = pm.response.json();",
+              "if (items.length) {",
+              "  pm.test('Article results include author attribution', () => pm.expect(items[0]).to.have.property('author_name'));",
+              "  pm.test('Article results include publisher attribution field', () => pm.expect(items[0]).to.have.property('publisher_name'));",
+              "}"
+            ] }
+          }]
+        },
+        {
+          "name": "Archive article",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/api/admin/articles/{{article_id}}/archive"
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Main Admin can archive article', () => pm.response.to.have.status(204));"
+            ] }
+          }]
+        }
+      ]
+    }
+  ]
+}
