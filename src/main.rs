@@ -8,9 +8,19 @@ mod pdf;
 mod routes;
 
 use anyhow::Context;
-use axum::Router;
+use axum::{
+    http::{
+        header::{AUTHORIZATION, CONTENT_TYPE},
+        HeaderValue, Method,
+    },
+    Router,
+};
 use std::net::SocketAddr;
-use tower_http::{services::ServeDir, trace::TraceLayer};
+use tower_http::{
+    cors::{AllowOrigin, CorsLayer},
+    services::ServeDir,
+    trace::TraceLayer,
+};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
@@ -68,8 +78,26 @@ async fn main() -> anyhow::Result<()> {
         )
         .nest("/api/public", articles::public_router(article_state))
         .nest("/api/live", live::router(live_state))
-        .nest_service("/uploads", ServeDir::new("uploads"))
-        .layer(TraceLayer::new_for_http());
+        .nest_service("/uploads", ServeDir::new("uploads"));
+
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list([
+            HeaderValue::from_static("https://news24.mjlab.co.ke"),
+            HeaderValue::from_static("http://localhost:5173"),
+        ]))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE]);
+
+    let app = app
+        .layer(TraceLayer::new_for_http())
+        .layer(cors);
 
     let address: SocketAddr = format!("{}:{}", settings.host, settings.port)
         .parse()
